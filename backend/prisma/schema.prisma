@@ -1,0 +1,146 @@
+// Schema de domínio do App de Bolão.
+// Modela tipos de campanha, campanhas, opções, usuários, meios de pagamento
+// e apostas, conforme a seção 3 da especificação de arquitetura.
+
+generator client {
+  provider   = "prisma-client-js"
+  engineType = "library"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum CampaignStatus {
+  RASCUNHO
+  ABERTA
+  ENCERRADA
+  APURADA
+  CANCELADA
+}
+
+enum OptionStatus {
+  ATIVA
+  INATIVA
+}
+
+enum UserStatus {
+  ATIVO
+  INATIVO
+}
+
+enum BetStatus {
+  PENDENTE
+  CONFIRMADA
+  CANCELADA
+}
+
+enum UserRole {
+  USER
+  ADMIN
+}
+
+model TipoCampanha {
+  id        Int        @id @default(autoincrement())
+  descricao String
+  campanhas Campanha[]
+
+  @@map("tipos_campanha")
+}
+
+model Campanha {
+  id              Int            @id @default(autoincrement())
+  nome            String
+  dtInicio        DateTime       @map("dt_inicio")
+  dtFim           DateTime       @map("dt_fim")
+  taxaOperacional Decimal        @map("taxa_operacional") @db.Decimal(5, 4)
+  valorBolao      Decimal        @map("valor_bolao") @db.Decimal(12, 2)
+  codigoCampanha  String         @unique @map("codigo_campanha")
+  status          CampaignStatus @default(RASCUNHO)
+  tipoCampanhaId  Int            @map("tipo_campanha_id")
+  criadorId       Int            @map("criador_id")
+
+  tipoCampanha            TipoCampanha                    @relation(fields: [tipoCampanhaId], references: [id])
+  criador                 Usuario                         @relation("CampanhasCriadas", fields: [criadorId], references: [id])
+  opcoes                  CampanhaOpcao[]
+  participantesBloqueados CampanhaParticipanteBloqueado[]
+
+  @@index([tipoCampanhaId])
+  @@index([criadorId])
+  @@map("campanhas")
+}
+
+model CampanhaParticipanteBloqueado {
+  id         Int @id @default(autoincrement())
+  campanhaId Int @map("campanha_id")
+  usuarioId  Int @map("usuario_id")
+
+  campanha Campanha @relation(fields: [campanhaId], references: [id], onDelete: Cascade)
+  usuario  Usuario  @relation(fields: [usuarioId], references: [id], onDelete: Cascade)
+
+  @@unique([campanhaId, usuarioId])
+  @@index([campanhaId])
+  @@index([usuarioId])
+  @@map("campanha_participantes_bloqueados")
+}
+
+model CampanhaOpcao {
+  id               Int          @id @default(autoincrement())
+  campanhaId       Int          @map("campanha_id")
+  descricao        String
+  status           OptionStatus @default(ATIVA)
+  ehResultadoFinal Boolean      @default(false) @map("eh_resultado_final")
+
+  campanha Campanha @relation(fields: [campanhaId], references: [id], onDelete: Cascade)
+  apostas  Aposta[]
+
+  @@unique([campanhaId, descricao])
+  @@index([campanhaId])
+  @@map("campanha_opcoes")
+}
+
+model Usuario {
+  id     Int        @id @default(autoincrement())
+  nome   String
+  cpf    String     @unique
+  email  String     @unique
+  senha  String
+  role   UserRole   @default(USER)
+  status UserStatus @default(ATIVO)
+
+  apostas                 Aposta[]
+  campanhasCriadas        Campanha[]                      @relation("CampanhasCriadas")
+  bloqueiosParticipacao   CampanhaParticipanteBloqueado[]
+
+  @@map("usuarios")
+}
+
+model MeioPagamento {
+  id                     Int     @id @default(autoincrement())
+  descricao              String
+  comprovanteObrigatorio Boolean @default(false) @map("comprovante_obrigatorio")
+
+  apostas Aposta[]
+
+  @@map("meios_pagamento")
+}
+
+model Aposta {
+  id              Int       @id @default(autoincrement())
+  usuarioId       Int       @map("usuario_id")
+  campanhaOpcaoId Int       @map("campanha_opcao_id")
+  meioPagamentoId Int       @map("meio_pagamento_id")
+  dtCriacao       DateTime  @default(now()) @map("dt_criacao")
+  comprovante     String?
+  status          BetStatus @default(PENDENTE)
+
+  usuario       Usuario       @relation(fields: [usuarioId], references: [id])
+  campanhaOpcao CampanhaOpcao @relation(fields: [campanhaOpcaoId], references: [id])
+  meioPagamento MeioPagamento @relation(fields: [meioPagamentoId], references: [id])
+
+  @@index([usuarioId])
+  @@index([campanhaOpcaoId])
+  @@index([meioPagamentoId])
+  @@map("apostas")
+}
